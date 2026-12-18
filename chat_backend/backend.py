@@ -23,6 +23,7 @@ import gc
 from contextlib import contextmanager
 import warnings
 import traceback
+import logging
 import sys
 from pathlib import Path
 from urllib.parse import unquote
@@ -30,6 +31,10 @@ from typing import Optional, List
 
 # Configuration
 warnings.filterwarnings('ignore')
+# Log to stderr (unbuffered under systemd, unlike print to stdout) so
+# AI failures are visible in `journalctl -u ticket-chat`.
+logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
+logger = logging.getLogger('chat_backend')
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
 os.environ["GOOGLE_API_KEY"] = "AIzaSyAllDb85-EYZSDQjd8tVyF_Kg5WG8HPOjc"
 
@@ -67,7 +72,7 @@ DEEPSEEK_MODEL = os.environ.get("DEEPSEEK_MODEL", "deepseek-chat")
 
 def ask_deepseek(prompt):
     if not DEEPSEEK_API_KEY:
-        print("API Error: DEEPSEEK_API_KEY not set")
+        logger.error("DeepSeek call skipped: DEEPSEEK_API_KEY is missing/empty in environment")
         return "Sorry, I'm having trouble connecting to the AI service."
     try:
         response = requests.post(
@@ -80,10 +85,27 @@ def ask_deepseek(prompt):
             },
             timeout=60,
         )
-        response.raise_for_status()
+    except requests.Timeout as e:
+        logger.error("DeepSeek request timed out after 60s: %s: %s", type(e).__name__, e)
+        return "Sorry, I'm having trouble connecting to the AI service."
+    except requests.RequestException as e:
+        logger.error("DeepSeek request failed (network/connection): %s: %s", type(e).__name__, e)
+        return "Sorry, I'm having trouble connecting to the AI service."
+    if response.status_code != 200:
+        # Body snippet helps distinguish 401 (bad key) / 402 (no balance) /
+        # 429 (rate limit); never log the key or request headers.
+        logger.error(
+            "DeepSeek HTTP %s (model=%s): %s",
+            response.status_code, DEEPSEEK_MODEL, response.text[:500],
+        )
+        return "Sorry, I'm having trouble connecting to the AI service."
+    try:
         return response.json()["choices"][0]["message"]["content"]
     except Exception as e:
-        print(f"API Error: {e}")
+        logger.error(
+            "DeepSeek response parse failed: %s: %s; body: %s",
+            type(e).__name__, e, response.text[:500],
+        )
         return "Sorry, I'm having trouble connecting to the AI service."
 
 class OpenRouterDeepSeekLLM(LLM):
@@ -492,8 +514,7 @@ def query(current_user_email):
                 print(f"   Source {i+1}: {source.page_content[:200]}...")
                 
         except Exception as e:
-            print(f"❌ QA error: {e}")
-            traceback.print_exc()
+            logger.exception("QA chain error: %s: %s", type(e).__name__, e)
             answer = "I'm having trouble processing your request. Please try again."
             sources = []
 
