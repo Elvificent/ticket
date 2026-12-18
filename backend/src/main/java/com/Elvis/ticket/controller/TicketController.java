@@ -6,6 +6,7 @@ import com.Elvis.ticket.service.TicketService;
 import com.Elvis.ticket.service.UserService;
 import com.Elvis.ticket.repository.CustomerRepository;
 import com.Elvis.ticket.repository.ManagerRepository;
+import com.Elvis.ticket.repository.EngineerRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -29,13 +30,15 @@ public class TicketController {
     private final UserService userService;
     private final CustomerRepository customerRepository;
     private final ManagerRepository managerRepository;
+    private final EngineerRepository engineerRepository;
 
     @Autowired
-    public TicketController(TicketService ticketService, UserService userService, CustomerRepository customerRepository, ManagerRepository managerRepository) {
+    public TicketController(TicketService ticketService, UserService userService, CustomerRepository customerRepository, ManagerRepository managerRepository, EngineerRepository engineerRepository) {
         this.ticketService = ticketService;
         this.userService = userService;
         this.customerRepository = customerRepository;
         this.managerRepository = managerRepository;
+        this.engineerRepository = engineerRepository;
     }
 
     @GetMapping
@@ -47,12 +50,12 @@ public class TicketController {
                     .map(TicketResponse::fromTicket)
                     .collect(Collectors.toList());
         } else if (role.equals("ROLE_CUSTOMER")) {
-            Long customerId = userService.getUserByEmail(username).get().getId();
+            Long customerId = customerRepository.findByEmail(username).getId();
             return ticketService.getTicketsByCustomerId(customerId).stream()
                     .map(TicketResponse::fromTicket)
                     .collect(Collectors.toList());
         } else if (role.equals("ROLE_ENGINEER")) {
-            Long engineerId = userService.getUserByEmail(username).get().getId();
+            Long engineerId = engineerRepository.findByEmail(username).getId();
             return ticketService.getTicketsByEngineerId(engineerId).stream()
                     .map(TicketResponse::fromTicket)
                     .collect(Collectors.toList());
@@ -184,7 +187,7 @@ public class TicketController {
                     .map(TicketResponse::fromTicket)
                     .collect(Collectors.toList());
         } else if (role.equals("ROLE_ENGINEER")) {
-            Long engineerId = userService.getUserByEmail(username).get().getId();
+            Long engineerId = engineerRepository.findByEmail(username).getId();
             return ticketService.getTicketsByEngineerId(engineerId).stream()
                     .map(TicketResponse::fromTicket)
                     .collect(Collectors.toList());

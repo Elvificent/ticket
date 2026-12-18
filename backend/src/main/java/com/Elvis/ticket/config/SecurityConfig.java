@@ -13,6 +13,8 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.util.matcher.RegexRequestMatcher;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -38,6 +40,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/auth/**").permitAll()
                 .requestMatchers("/api/public/**").permitAll()
                 .requestMatchers("/").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
                 // Ticket messages: authenticated roles (controller also checks ownership)
                 .requestMatchers(HttpMethod.POST, "/api/tickets/*/message").hasAnyAuthority("ROLE_ADMIN", "ROLE_ENGINEER", "ROLE_MANAGER", "ROLE_CUSTOMER")
                 // Actuator / H2 console: admin only (console also disabled by default)
@@ -54,7 +57,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/logs/**").hasAuthority("ROLE_ADMIN")
                 
                 // Ticket endpoints
-                .requestMatchers(HttpMethod.POST, "/api/tickets").hasAnyAuthority("ROLE_ADMIN", "ROLE_ENGINEER", "ROLE_MANAGER", "ROLE_CUSTOMER")
+                .requestMatchers(RegexRequestMatcher.regexMatcher(HttpMethod.POST, "/api/tickets/?")).hasAnyAuthority("ROLE_ADMIN", "ROLE_ENGINEER", "ROLE_MANAGER", "ROLE_CUSTOMER")
                 .requestMatchers(HttpMethod.GET, "/api/tickets").hasAnyAuthority("ROLE_ADMIN", "ROLE_ENGINEER", "ROLE_MANAGER", "ROLE_CUSTOMER")
                 // Staff-only ticket mutations (frontend: engineer=status/servility, manager=urgency/assign)
                 .requestMatchers(HttpMethod.PUT, "/api/tickets/{id}/status").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER", "ROLE_ENGINEER")
@@ -78,13 +81,13 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/tickets/*/attachments").hasAnyAuthority("ROLE_ADMIN", "ROLE_ENGINEER", "ROLE_MANAGER", "ROLE_CUSTOMER")
                 .requestMatchers(HttpMethod.GET, "/api/tickets/*/attachments/*").hasAnyAuthority("ROLE_ADMIN", "ROLE_ENGINEER", "ROLE_MANAGER", "ROLE_CUSTOMER")
                 // Manager management endpoints (no frontend calls these; writes are admin-only)
-                .requestMatchers(HttpMethod.POST, "/api/managers").hasAuthority("ROLE_ADMIN")
+                .requestMatchers(RegexRequestMatcher.regexMatcher(HttpMethod.POST, "/api/managers/?")).hasAuthority("ROLE_ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/api/managers/{id}").hasAuthority("ROLE_ADMIN")
                 .requestMatchers(HttpMethod.DELETE, "/api/managers/{id}").hasAuthority("ROLE_ADMIN")
                 .requestMatchers("/api/managers/**").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER")
 
                 // Customer management endpoints
-                .requestMatchers("/api/customers").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER")
+                .requestMatchers(RegexRequestMatcher.regexMatcher("/api/customers/?")).hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER")
                 .requestMatchers("/api/customers/{id}").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER")
                 .requestMatchers("/api/customers/email/**").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER")
                 .requestMatchers("/api/customers/{id}/role").hasAuthority("ROLE_ADMIN")
@@ -92,7 +95,7 @@ public class SecurityConfig {
                 // Engineer management endpoints
                 .requestMatchers(HttpMethod.GET, "/api/engineers/available/category/**").hasAnyAuthority("ROLE_ADMIN", "ROLE_ENGINEER", "ROLE_MANAGER", "ROLE_CUSTOMER")
                 .requestMatchers("/api/engineers/available").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER", "ROLE_CUSTOMER")
-                .requestMatchers(HttpMethod.POST, "/api/engineers").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER")
+                .requestMatchers(RegexRequestMatcher.regexMatcher(HttpMethod.POST, "/api/engineers/?")).hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER")
                 .requestMatchers("/api/engineers/**").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER")
                 .requestMatchers("/api/engineers/{id}").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER")
                 .requestMatchers("/api/engineers/email/**").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER")
@@ -114,16 +117,28 @@ public class SecurityConfig {
                 // Product endpoints
                 .requestMatchers(HttpMethod.GET, "/api/products").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER", "ROLE_CUSTOMER")
                 .requestMatchers(HttpMethod.GET, "/api/products/{id}").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER", "ROLE_CUSTOMER")
-                .requestMatchers("/api/products").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER")
+                .requestMatchers(RegexRequestMatcher.regexMatcher("/api/products/?")).hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER")
                 .requestMatchers("/api/products/{id}").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER")
                 // Ticket type endpoints
                 .requestMatchers(HttpMethod.GET, "/api/ticket-types").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER", "ROLE_CUSTOMER")
                 .requestMatchers(HttpMethod.GET, "/api/ticket-types/{id}").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER", "ROLE_CUSTOMER")
-                .requestMatchers("/api/ticket-types").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER")
+                .requestMatchers(RegexRequestMatcher.regexMatcher("/api/ticket-types/?")).hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER")
                 .requestMatchers("/api/ticket-types/{id}").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER")
                 
                 // Any other request needs to be authenticated
                 .anyRequest().authenticated()
+            )
+            .exceptionHandling(ex -> ex
+                .authenticationEntryPoint((request, response, authException) -> {
+                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                    response.setContentType("application/json");
+                    response.getWriter().write("{\"error\":\"unauthorized\"}");
+                })
+                .accessDeniedHandler((request, response, accessDeniedException) -> {
+                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    response.setContentType("application/json");
+                    response.getWriter().write("{\"error\":\"forbidden\",\"path\":\"" + request.getRequestURI() + "\"}");
+                })
             )
             .sessionManagement(session -> session
                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS)

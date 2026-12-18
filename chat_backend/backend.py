@@ -36,7 +36,9 @@ warnings.filterwarnings('ignore')
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
 logger = logging.getLogger('chat_backend')
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
-os.environ["GOOGLE_API_KEY"] = "AIzaSyAllDb85-EYZSDQjd8tVyF_Kg5WG8HPOjc"
+# Google key from environment only (/etc/ticket.env); never hardcode.
+if os.environ.get("GOOGLE_API_KEY"):
+    os.environ["GOOGLE_API_KEY"] = os.environ["GOOGLE_API_KEY"]
 
 # Initialize Flask
 app = Flask(__name__)
