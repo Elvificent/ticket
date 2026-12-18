@@ -125,6 +125,26 @@ const ManagerTicketDetails = () => {
     }
   };
 
+  const handleDownloadAttachment = async (attachmentId, filename) => {
+    try {
+      const res = await fetch(`/api/tickets/${ticket.id}/attachments/${attachmentId}`, {
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+      });
+      if (!res.ok) throw new Error('Failed to download file');
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename || 'attachment';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      alert('Failed to download file.');
+    }
+  };
+
   // Helper to parse ticket history JSON
   const parseHistory = (history) => {
     if (!history) return [];
@@ -316,9 +336,9 @@ const ManagerTicketDetails = () => {
                           <i className="fas fa-paperclip"></i>
                           <span className="engineer-attachment-name">{att.filename}</span>
                           <span className="engineer-attachment-date">{new Date(att.uploadedAt).toLocaleString()}</span>
-                          <a href={`/api/tickets/${ticket.id}/attachments/${att.id}`} target="_blank" rel="noopener noreferrer" className="engineer-attachment-action-btn">
+                          <button type="button" onClick={() => handleDownloadAttachment(att.id, att.filename)} className="engineer-attachment-action-btn">
                             <i className="fas fa-download attachment_download"></i> Download
-                          </a>
+                          </button>
                         </div>
                       ))}
                     </div>

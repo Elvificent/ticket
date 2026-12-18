@@ -445,21 +445,38 @@ public class TicketService {
     // --- Attachment methods ---
     private static final String ATTACHMENT_BASE_PATH = "attachments";
 
+    /** Basename-only, filesystem-safe version of a client-supplied filename. */
+    public static String sanitizeFilename(String original) {
+        if (original == null || original.isBlank()) {
+            return "file";
+        }
+        // Strip any directory components (both / and \\ separators)
+        String name = original.replace('\\', '/');
+        name = name.substring(name.lastIndexOf('/') + 1);
+        name = name.replaceAll("[^A-Za-z0-9._-]", "_").replaceAll("^\\.+", "");
+        return name.isBlank() ? "file" : name;
+    }
+
     @Transactional
     public TicketAttachment saveAttachment(Long ticketId, MultipartFile file) throws Exception {
         Ticket ticket = ticketRepository.findById(ticketId)
                 .orElseThrow(() -> new RuntimeException("Ticket not found"));
-        // Ensure directory exists
-        Path dir = Paths.get(ATTACHMENT_BASE_PATH, String.valueOf(ticketId));
+        Path base = Paths.get(ATTACHMENT_BASE_PATH).toAbsolutePath().normalize();
+        Path dir = base.resolve(String.valueOf(ticketId)).normalize();
+        if (!dir.startsWith(base)) {
+            throw new IllegalArgumentException("Invalid ticket id");
+        }
         Files.createDirectories(dir);
-        // Save file to disk
-        String filename = System.currentTimeMillis() + "_" + file.getOriginalFilename();
-        Path filePath = dir.resolve(filename);
+        String safeName = sanitizeFilename(file.getOriginalFilename());
+        String filename = System.currentTimeMillis() + "_" + safeName;
+        Path filePath = dir.resolve(filename).normalize();
+        if (!filePath.startsWith(dir)) {
+            throw new IllegalArgumentException("Invalid filename");
+        }
         Files.copy(file.getInputStream(), filePath);
-        // Save metadata to DB
         TicketAttachment attachment = new TicketAttachment();
         attachment.setTicket(ticket);
-        attachment.setFilename(file.getOriginalFilename());
+        attachment.setFilename(safeName);
         attachment.setContentType(file.getContentType());
         attachment.setFilePath(filePath.toString());
         attachment.setUploadedAt(java.time.LocalDateTime.now());
@@ -469,6 +486,12 @@ public class TicketService {
     @Transactional(readOnly = true)
     public java.util.List<TicketAttachment> getAttachments(Long ticketId) {
         return ticketAttachmentRepository.findByTicketId(ticketId);
+    }
+
+    @Transactional(readOnly = true)
+    public TicketAttachment getAttachment(Long ticketId, Long attachmentId) {
+        return ticketAttachmentRepository.findByIdAndTicketId(attachmentId, ticketId)
+                .orElseThrow(() -> new RuntimeException("Attachment not found"));
     }
 
     @Transactional(readOnly = true)

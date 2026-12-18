@@ -139,10 +139,6 @@ public class UserController {
     public ResponseEntity<UserResponse> updateCurrentUserProfile(@RequestBody User userDetails) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         String email = authentication.getName();
-        System.out.println("Received update request for user: " + email);
-        System.out.println("Request data - Name: " + userDetails.getName());
-        System.out.println("Request data - Phone: " + userDetails.getPhoneNumber());
-        System.out.println("Request data - Password: " + userDetails.getPassword());
         
         return userService.getUserByEmail(email)
                 .map(user -> {

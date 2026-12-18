@@ -3,6 +3,7 @@ package com.Elvis.ticket.config;
 import com.Elvis.ticket.model.*;
 import com.Elvis.ticket.repository.*;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -10,7 +11,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 
+// Seeded demo accounts (incl. admin) only when explicitly enabled:
+// app.seed.enabled=true / APP_SEED_ENABLED=true. Never enable in production.
 @Configuration
+@ConditionalOnProperty(name = "app.seed.enabled", havingValue = "true")
 public class DataInitializer {
 
     @Bean

@@ -26,25 +26,20 @@ public class SessionHistoryResponse {
             if (session.getHistory() != null && !session.getHistory().isEmpty()) {
                 try {
                     ObjectMapper mapper = new ObjectMapper();
-                    System.out.println("Raw history: " + session.getHistory());
                     List<Message> messages = mapper.readValue(session.getHistory(), new TypeReference<List<Message>>() {});
-                    System.out.println("Parsed messages: " + messages);
                     response.setMessages(messages);
                 } catch (Exception e) {
                     System.err.println("Error parsing history: " + e.getMessage());
-                    e.printStackTrace();
                     // If there's an error parsing the history, return an empty list
                     response.setMessages(List.of());
                 }
             } else {
-                System.out.println("History is null or empty");
                 response.setMessages(List.of());
             }
             
             return response;
         } catch (Exception e) {
             System.err.println("Error in fromSession: " + e.getMessage());
-            e.printStackTrace();
             throw new RuntimeException("Failed to parse session history", e);
         }
     }

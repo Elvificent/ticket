@@ -37,15 +37,15 @@
   box-shadow: 0 6px 15px rgba(0, 0, 0, 0.06);
   transition: transform 0.3s ease;
 }
-/* 
+/*
 .pricing-cards {
   display: flex;
   justify-content: center;
   gap: 30px;
   flex-wrap: wrap;
   max-width: 960px;
-  margin: 0 auto; /* center the row */
-/* } */ */
+  margin: 0 auto;
+} */
 
 .pricing-card:hover {
   transform: translateY(-8px);

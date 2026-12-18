@@ -22,6 +22,21 @@ api.interceptors.request.use(
   }
 );
 
+// On 401 (expired/invalid token), clear the session and go to login.
+// Only when a token existed, so unauthenticated public calls don't redirect.
+const handleUnauthorized = (error) => {
+  if (error.response?.status === 401 && localStorage.getItem('token')) {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    if (window.location.pathname !== '/login') {
+      window.location.href = '/login';
+    }
+  }
+  return Promise.reject(error);
+};
+
+api.interceptors.response.use((response) => response, handleUnauthorized);
+
 // Authentication services
 export const authService = {
   // Login user and get JWT token
@@ -44,7 +59,6 @@ export const authService = {
       const response = await api.post('/auth/register', userData);
       return response.data;
     } catch (error) {
-      console.error('Registration API error:', error.response?.data || error);
       throw error.response ? error.response.data : error;
     }
   },
@@ -548,6 +562,8 @@ ragApi.interceptors.request.use(config => {
   }
   return config;
 });
+
+ragApi.interceptors.response.use((response) => response, handleUnauthorized);
 
 export const ragService = {
   listFiles: async () => {

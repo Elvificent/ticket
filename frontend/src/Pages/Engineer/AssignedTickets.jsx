@@ -17,8 +17,6 @@ const AssignedTickets = () => {
   const [escalating, setEscalating] = useState(false);
   const [escalateError, setEscalateError] = useState(null);
   const [escalateSuccess, setEscalateSuccess] = useState(null);
-  const [submittingBug, setSubmittingBug] = useState(false);
-  const [bugSubmitSuccess, setBugSubmitSuccess] = useState(null);
   const [resolving, setResolving] = useState(false);
   const [resolveError, setResolveError] = useState(null);
   const [resolveSuccess, setResolveSuccess] = useState(null);
@@ -173,22 +171,23 @@ const AssignedTickets = () => {
     }
   };
 
-  const handleSubmitBugPackage = async () => {
-    if (!currentTicket?.id) return;
-    if (!window.confirm('Are you sure you want to submit this ticket as a bug package to the development team?')) {
-      return;
-    }
-    setSubmittingBug(true);
-    setBugSubmitSuccess(null);
+  const handleDownloadAttachment = async (attachmentId, filename) => {
     try {
-      // Simulate API call - you can implement actual API endpoint later
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      setBugSubmitSuccess('Development Team Received');
-      setTimeout(() => setBugSubmitSuccess(null), 3000);
+      const res = await fetch(`/api/tickets/${currentTicket.id}/attachments/${attachmentId}`, {
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+      });
+      if (!res.ok) throw new Error('Failed to download file');
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename || 'attachment';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
     } catch (err) {
-      // Handle error if needed
-    } finally {
-      setSubmittingBug(false);
+      alert('Failed to download file.');
     }
   };
 
@@ -460,11 +459,10 @@ const AssignedTickets = () => {
                   {engineerLevel === 2 && currentTicket.status !== 'ESCALATED' && currentTicket.status !== 'CLOSED' && (
                     <button
                       className="engineer-escalate-btn"
-                      onClick={handleSubmitBugPackage}
-                      disabled={submittingBug}
-                      title="Submit this ticket as a bug package to the development team"
+                      disabled
+                      title="Bug package submission is not available yet"
                     >
-                      {submittingBug ? 'Submitting...' : <><i className="fas fa-bug"></i> Submit Bug Package</>}
+                      <i className="fas fa-bug"></i> Submit Bug Package (not available yet)
                     </button>
                   )}
                   {/* Change severity button */}
@@ -535,9 +533,9 @@ const AssignedTickets = () => {
                             <i className="fas fa-paperclip"></i>
                             <span className="engineer-attachment-name">{att.filename}</span>
                             <span className="engineer-attachment-date">{new Date(att.uploadedAt).toLocaleString()}</span>
-                            <a href={`/api/tickets/${currentTicket.id}/attachments/${att.id}`} target="_blank" rel="noopener noreferrer" className="engineer-attachment-action-btn">
+                            <button type="button" onClick={() => handleDownloadAttachment(att.id, att.filename)} className="engineer-attachment-action-btn">
                               <i className="fas fa-download attachment_download"></i> Download
-                            </a>
+                            </button>
                           </div>
                         ))}
                       </div>
@@ -608,7 +606,6 @@ const AssignedTickets = () => {
                 {/* Escalate success/error messages */}
                 {escalateSuccess && <div className="engineer-success-message" style={{ color: 'green', marginBottom: 8 }}>{escalateSuccess}</div>}
                 {escalateError && <div className="engineer-error-message" style={{ color: 'red', marginBottom: 8 }}>{escalateError}</div>}
-                {bugSubmitSuccess && <div className="engineer-success-message" style={{ color: 'green', marginBottom: 8 }}>{bugSubmitSuccess}</div>}
                 {resolveSuccess && <div className="engineer-success-message" style={{ color: 'green', marginBottom: 8 }}>{resolveSuccess}</div>}
                 {resolveError && <div className="engineer-error-message" style={{ color: 'red', marginBottom: 8 }}>{resolveError}</div>}
               </div>

@@ -38,8 +38,10 @@ public class SecurityConfig {
                 .requestMatchers("/api/auth/**").permitAll()
                 .requestMatchers("/api/public/**").permitAll()
                 .requestMatchers("/").permitAll()
-                // Allow anyone to send a message to a ticket
-                .requestMatchers(HttpMethod.POST, "/api/tickets/*/message").permitAll()
+                // Ticket messages: authenticated roles (controller also checks ownership)
+                .requestMatchers(HttpMethod.POST, "/api/tickets/*/message").hasAnyAuthority("ROLE_ADMIN", "ROLE_ENGINEER", "ROLE_MANAGER", "ROLE_CUSTOMER")
+                // Actuator / H2 console: admin only (console also disabled by default)
+                .requestMatchers("/actuator/**", "/h2-console/**").hasAuthority("ROLE_ADMIN")
                 
                 // User profile endpoints
                 .requestMatchers("/api/users/profile").authenticated()
@@ -54,6 +56,18 @@ public class SecurityConfig {
                 // Ticket endpoints
                 .requestMatchers(HttpMethod.POST, "/api/tickets").hasAnyAuthority("ROLE_ADMIN", "ROLE_ENGINEER", "ROLE_MANAGER", "ROLE_CUSTOMER")
                 .requestMatchers(HttpMethod.GET, "/api/tickets").hasAnyAuthority("ROLE_ADMIN", "ROLE_ENGINEER", "ROLE_MANAGER", "ROLE_CUSTOMER")
+                // Staff-only ticket mutations (frontend: engineer=status/servility, manager=urgency/assign)
+                .requestMatchers(HttpMethod.PUT, "/api/tickets/{id}/status").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER", "ROLE_ENGINEER")
+                .requestMatchers(HttpMethod.PUT, "/api/tickets/{id}/urgency").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER")
+                .requestMatchers(HttpMethod.PUT, "/api/tickets/{id}/assign").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER")
+                .requestMatchers(HttpMethod.PUT, "/api/tickets/{id}/servility").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER", "ROLE_ENGINEER")
+                .requestMatchers(HttpMethod.PUT, "/api/tickets/{id}").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER", "ROLE_ENGINEER")
+                .requestMatchers(HttpMethod.DELETE, "/api/tickets/{id}").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER")
+                .requestMatchers(HttpMethod.GET, "/api/tickets/own").hasAnyAuthority("ROLE_ADMIN", "ROLE_ENGINEER", "ROLE_MANAGER", "ROLE_CUSTOMER")
+                .requestMatchers(HttpMethod.GET, "/api/tickets/engineer/**").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER", "ROLE_ENGINEER")
+                .requestMatchers(HttpMethod.GET, "/api/tickets/status/**").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER", "ROLE_ENGINEER")
+                .requestMatchers(HttpMethod.GET, "/api/tickets/category/**").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER", "ROLE_ENGINEER")
+                .requestMatchers(HttpMethod.GET, "/api/tickets/manager/category").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER")
                 .requestMatchers("/api/tickets/{id}").hasAnyAuthority("ROLE_ADMIN", "ROLE_ENGINEER", "ROLE_MANAGER", "ROLE_CUSTOMER")
                 .requestMatchers("/api/tickets/customer/**").hasAnyAuthority("ROLE_ADMIN", "ROLE_ENGINEER", "ROLE_MANAGER", "ROLE_CUSTOMER")
                 .requestMatchers("/api/tickets/urgency/**").hasAnyAuthority("ROLE_ADMIN", "ROLE_ENGINEER", "ROLE_MANAGER")
@@ -63,8 +77,12 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/tickets/*/attachments").hasAnyAuthority("ROLE_ADMIN", "ROLE_ENGINEER", "ROLE_MANAGER", "ROLE_CUSTOMER")
                 .requestMatchers(HttpMethod.GET, "/api/tickets/*/attachments").hasAnyAuthority("ROLE_ADMIN", "ROLE_ENGINEER", "ROLE_MANAGER", "ROLE_CUSTOMER")
                 .requestMatchers(HttpMethod.GET, "/api/tickets/*/attachments/*").hasAnyAuthority("ROLE_ADMIN", "ROLE_ENGINEER", "ROLE_MANAGER", "ROLE_CUSTOMER")
-                .requestMatchers(HttpMethod.GET, "/api/tickets/manager/category").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER")
-                
+                // Manager management endpoints (no frontend calls these; writes are admin-only)
+                .requestMatchers(HttpMethod.POST, "/api/managers").hasAuthority("ROLE_ADMIN")
+                .requestMatchers(HttpMethod.PUT, "/api/managers/{id}").hasAuthority("ROLE_ADMIN")
+                .requestMatchers(HttpMethod.DELETE, "/api/managers/{id}").hasAuthority("ROLE_ADMIN")
+                .requestMatchers("/api/managers/**").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER")
+
                 // Customer management endpoints
                 .requestMatchers("/api/customers").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER")
                 .requestMatchers("/api/customers/{id}").hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER")
