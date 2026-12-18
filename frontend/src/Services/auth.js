@@ -11,9 +11,15 @@ const authFunctions = {
       if (response.token) {
         localStorage.setItem('token', response.token);
 
-        if (response.user) {
-          localStorage.setItem('user', JSON.stringify(response.user));
-        }
+        // Backend JwtResponse is {token,type,id,email,roles:[ROLE_X]} with no
+        // nested user object; build the stored user from it so role guards work.
+        const user = response.user || {
+          id: response.id,
+          email: response.email,
+          role: response.roles?.[0]?.replace('ROLE_', ''),
+          roles: response.roles,
+        };
+        localStorage.setItem('user', JSON.stringify(user));
         
         return {
           success: true,
