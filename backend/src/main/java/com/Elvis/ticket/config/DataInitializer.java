@@ -3,7 +3,7 @@ package com.Elvis.ticket.config;
 import com.Elvis.ticket.model.*;
 import com.Elvis.ticket.repository.*;
 import org.springframework.boot.CommandLineRunner;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -11,11 +11,22 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 
-// Seeded demo accounts (incl. admin) only when explicitly enabled:
-// app.seed.enabled=true / APP_SEED_ENABLED=true. Never enable in production.
+// DEMO PLATFORM: seeded demo accounts for every role (admin/manager/engineer/
+// customer) so guests can try the whole platform. Demo passwords are public,
+// documented, and env-changeable. NEVER use this seeding, these accounts, or
+// this database with real data or production secrets. Reset the demo DB
+// periodically (guests share these accounts and can create demo data).
 @Configuration
-@ConditionalOnProperty(name = "app.seed.enabled", havingValue = "true")
 public class DataInitializer {
+
+    @Value("${app.seed.enabled:true}")
+    private boolean seedEnabled;
+
+    @Value("${app.demo.password:password123}")
+    private String demoPassword;
+
+    @Value("${app.demo.admin-password:admin123}")
+    private String demoAdminPassword;
 
     @Bean
     public CommandLineRunner initDatabase(UserRepository userRepository,
@@ -28,6 +39,7 @@ public class DataInitializer {
                                  TicketRepository ticketRepository,
                                  PasswordEncoder passwordEncoder) {
         return args -> {
+            if (!seedEnabled) return;
             LocalDateTime now = LocalDateTime.now();
 
             // Create admin user if it doesn't exist
@@ -35,7 +47,7 @@ public class DataInitializer {
                 User adminUser = new User();
                 adminUser.setName("Admin User");
                 adminUser.setEmail("admin@example.com");
-                adminUser.setPassword(passwordEncoder.encode("admin123"));
+                adminUser.setPassword(passwordEncoder.encode(demoAdminPassword));
                 adminUser.setRole(UserRole.ADMIN.name());
                 adminUser.setCreatedAt(now);
                 adminUser = userRepository.save(adminUser);
@@ -119,7 +131,7 @@ public class DataInitializer {
             User user = new User();
             user.setName(name);
             user.setEmail(email);
-            user.setPassword(passwordEncoder.encode("password123"));
+            user.setPassword(passwordEncoder.encode(demoPassword));
             user.setRole(UserRole.MANAGER.name());
             user.setCreatedAt(now);
             userRepository.save(user);
@@ -133,7 +145,7 @@ public class DataInitializer {
             User user = new User();
             user.setName(name);
             user.setEmail(email);
-            user.setPassword(passwordEncoder.encode("password123"));
+            user.setPassword(passwordEncoder.encode(demoPassword));
             user.setRole(UserRole.ENGINEER.name());
             user.setCreatedAt(now);
             userRepository.save(user);
@@ -147,7 +159,7 @@ public class DataInitializer {
             User user = new User();
             user.setName(name);
             user.setEmail(email);
-            user.setPassword(passwordEncoder.encode("password123"));
+            user.setPassword(passwordEncoder.encode(demoPassword));
             user.setRole(UserRole.CUSTOMER.name());
             user.setCreatedAt(now);
             userRepository.save(user);

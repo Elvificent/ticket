@@ -1,5 +1,6 @@
 package com.Elvis.ticket.service;
 
+import com.Elvis.ticket.config.DemoAccounts;
 import com.Elvis.ticket.model.User;
 import com.Elvis.ticket.repository.UserRepository;
 import com.Elvis.ticket.dto.PasswordChangeRequest;
@@ -58,6 +59,12 @@ public class UserService {
         
         return userRepository.findById(id)
                 .map(existingUser -> {
+                    if (DemoAccounts.isDemo(existingUser.getEmail())
+                            && ((userDetails.getEmail() != null && !userDetails.getEmail().equals(existingUser.getEmail()))
+                            || (userDetails.getRole() != null && !userDetails.getRole().equals(existingUser.getRole()))
+                            || (userDetails.getPassword() != null && !userDetails.getPassword().trim().isEmpty()))) {
+                        throw new RuntimeException("Demo accounts cannot change email, role or password");
+                    }
                     
                     // Only update name if provided
                     if (userDetails.getName() != null) {
@@ -92,6 +99,9 @@ public class UserService {
 
     @Transactional
     public boolean deleteUser(Long id) {
+        if (userRepository.findById(id).map(u -> DemoAccounts.isDemo(u.getEmail())).orElse(false)) {
+            throw new RuntimeException("Demo accounts cannot be deleted");
+        }
         if (!userRepository.existsById(id)) {
             return false;
         }
@@ -103,6 +113,9 @@ public class UserService {
     public User updatePassword(Long id, PasswordChangeRequest request) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("User not found"));
+        if (DemoAccounts.isDemo(user.getEmail())) {
+            throw new RuntimeException("Demo account passwords cannot be changed");
+        }
 
         // Get current authenticated user's role
         org.springframework.security.core.Authentication authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
@@ -141,7 +154,7 @@ public class UserService {
     @Transactional
     public void requestPasswordReset(String email) {
         User user = userRepository.findByEmail(email);
-        if (user == null) {
+        if (user == null || DemoAccounts.isDemo(email)) {
             // Don't reveal that the email doesn't exist
             return;
         }
@@ -169,6 +182,9 @@ public class UserService {
         }
 
         User user = resetToken.getUser();
+        if (DemoAccounts.isDemo(user.getEmail())) {
+            throw new RuntimeException("Demo account passwords cannot be changed");
+        }
         user.setPassword(passwordEncoder.encode(newPassword));
         userRepository.save(user);
 
