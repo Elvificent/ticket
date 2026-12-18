@@ -18,6 +18,8 @@ public final class DemoAccounts {
             "l1my@example.com", "l1ct@example.com",
             "l2ms@example.com", "l2m3@example.com", "l2mx@example.com",
             "l2my@example.com", "l2ct@example.com",
+            "l3ms@example.com", "l3m3@example.com", "l3mx@example.com",
+            "l3my@example.com", "l3ct@example.com",
             "svip@example.com", "vip@example.com", "cus@example.com");
 
     public static boolean isDemo(String email) {

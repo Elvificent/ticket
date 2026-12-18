@@ -141,6 +141,7 @@ const Login = () => {
     { label: 'Manager', email: 'ms@example.com', password: 'password123' },
     { label: 'Engineer L1', email: 'l1ms@example.com', password: 'password123' },
     { label: 'Engineer L2', email: 'l2ms@example.com', password: 'password123' },
+    { label: 'Engineer L3', email: 'l3ms@example.com', password: 'password123' },
     { label: 'Customer', email: 'cus@example.com', password: 'password123' },
   ];
 

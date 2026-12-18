@@ -37,7 +37,7 @@ This platform is a demo. Guests can log in as any role:
 |---|---|---|
 | Admin | `admin@example.com` | `admin123` (or `APP_DEMO_ADMIN_PASSWORD`) |
 | Manager | `ms@example.com` (also m3/mx/my/ct) | `password123` (or `APP_DEMO_PASSWORD`) |
-| Engineer L1/L2 | `l1ms@example.com`, `l2ms@example.com` (per model) | `password123` |
+| Engineer L1/L2/L3 | `l1ms@example.com`, `l2ms@example.com`, `l3ms@example.com` (per model) | `password123` |
 | Customer | `cus@example.com` (also `vip@`, `svip@`) | `password123` |
 
 Demo accounts cannot change password/email/role or be deleted, so guests
