@@ -137,7 +137,6 @@ const CreateTicket = () => {
       const ticketId = response?.id || response?.data?.id;
       if (!ticketId) {
         setError('Failed to create ticket. Please try again.');
-        console.error('Ticket creation response:', response);
         setLoading(false);
         return;
       }
@@ -145,7 +144,6 @@ const CreateTicket = () => {
       navigate('/view-tickets');
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to create ticket. Please try again.');
-      console.error('Error creating ticket:', err);
     } finally {
       setLoading(false);
     }

@@ -541,3 +541,11 @@ form.sign-up-form {
 .social-icon:active {
   animation: socialIconPop 0.3s ease;
 }
+.demo-login { margin-top: 20px; width: 100%; max-width: 380px; }
+.demo-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.demo-login-btn {
+  padding: 8px 14px; border: 1px solid #5995fd; border-radius: 20px;
+  background: transparent; color: #4481eb; cursor: pointer; font-weight: 600;
+}
+.demo-login-btn:hover:not(:disabled) { background: #5995fd; color: #fff; }
+.demo-login-btn:disabled { opacity: 0.6; cursor: wait; }

@@ -307,13 +307,6 @@ const Profile = () => {
     }
   };
 
-  // Function to truncate token for display
-  const truncateToken = (token) => {
-    if (!token) return 'N/A';
-    if (token.length <= 20) return token;
-    return token.substring(0, 10) + '...' + token.substring(token.length - 10);
-  };
-
   return (
     <div className="profile-container">
       {successMessage && (
@@ -480,14 +473,6 @@ const Profile = () => {
               <div className="profile-info-item">
                 <span className="profile-info-label">Two-Factor Authentication</span>
                 <span className="profile-info-value">{user.twoFactorEnabled ? 'Enabled' : 'Disabled'}</span>
-              </div>
-            </div>
-            
-            <div className="profile-info-card">
-              <h2>Current Session</h2>
-              <div className="profile-info-item">
-                <span className="profile-info-label">Token</span>
-                <span className="profile-info-value token">{truncateToken(auth.getToken())}</span>
               </div>
             </div>
           </div>

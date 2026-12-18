@@ -31,7 +31,6 @@ public class JwtTokenProvider {
 
     @PostConstruct
     public void init() {
-        logger.info("Initializing JWT token provider with secret key length: {}", jwtSecret.length());
         this.key = Keys.hmacShaKeyFor(jwtSecret.getBytes());
         logger.info("Generated HMAC-SHA key with algorithm: {}", key.getAlgorithm());
     }
@@ -43,7 +42,7 @@ public class JwtTokenProvider {
             .map(auth -> auth.getAuthority())
             .collect(Collectors.toList()));
         String token = createToken(claims, userDetails.getUsername());
-        logger.info("Generated token for user: {} with authorities: {}", userDetails.getUsername(), claims.get("authorities"));
+        logger.debug("Generated token for user: {}", userDetails.getUsername());
         return token;
     }
 
@@ -90,7 +89,6 @@ public class JwtTokenProvider {
 
     public boolean validateToken(String token) {
         try {
-            logger.debug("Validating token: {}", token);
             Jwts.parserBuilder().setSigningKey(key).build().parseClaimsJws(token);
             boolean isValid = !isTokenExpired(token);
             logger.info("Token validation result: {}", isValid);

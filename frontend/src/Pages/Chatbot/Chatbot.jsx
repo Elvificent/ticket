@@ -469,7 +469,6 @@ const Chatbot = () => {
 
   // Select a chat session and load its history
   const handleChatItemClick = (session) => {
-    console.log('Selected session:', session);
     setActiveChat(session.title);
     setActiveSessionId(session.id);
     setChatStarted(true);
@@ -482,11 +481,8 @@ const Chatbot = () => {
           setCheckingForActiveSessions(false);
           return;
         }
-        console.log('Fetching history for session:', session.id);
         const response = await sessionAPI.getSessionHistory(session.id);
-        console.log('History response:', response);
         const messages = response.messages || [];
-        console.log('Parsed messages:', messages);
         
         // Convert the messages to the format expected by the chat display
         const formattedMessages = messages.map(msg => ({
@@ -495,11 +491,9 @@ const Chatbot = () => {
           timestamp: msg.timestamp
         }));
         
-        console.log('Formatted messages:', formattedMessages);
         setChatHistory(formattedMessages);
       } catch (error) {
         console.error('Error fetching chat history:', error);
-        console.error('Error details:', error.response?.data);
         alert('Failed to fetch chat history.');
       } finally {
         setCheckingForActiveSessions(false); // Always set to false after fetching chat history

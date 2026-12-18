@@ -1,6 +1,7 @@
 package com.Elvis.ticket.controller;
 
 import com.Elvis.ticket.dto.LoginRequest;
+import com.Elvis.ticket.dto.RegisterRequest;
 import com.Elvis.ticket.dto.UserResponseDTO;
 import com.Elvis.ticket.model.User;
 import com.Elvis.ticket.security.JwtResponse;
@@ -30,7 +31,7 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public ResponseEntity<?> register(@RequestBody User user) {
+    public ResponseEntity<?> register(@RequestBody RegisterRequest user) {
         try {
             // Validate required fields
             if (user.getEmail() == null || user.getEmail().trim().isEmpty()) {

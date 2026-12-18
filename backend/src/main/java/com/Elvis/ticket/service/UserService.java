@@ -1,5 +1,6 @@
 package com.Elvis.ticket.service;
 
+import com.Elvis.ticket.config.DemoAccounts;
 import com.Elvis.ticket.model.User;
 import com.Elvis.ticket.repository.UserRepository;
 import com.Elvis.ticket.dto.PasswordChangeRequest;
@@ -55,57 +56,52 @@ public class UserService {
 
     @Transactional
     public Optional<User> updateUser(Long id, User userDetails) {
-        System.out.println("Updating user with ID: " + id);
-        System.out.println("Update data - Name: " + userDetails.getName());
-        System.out.println("Update data - Phone: " + userDetails.getPhoneNumber());
-        System.out.println("Update data - Password: " + userDetails.getPassword());
         
         return userRepository.findById(id)
                 .map(existingUser -> {
-                    System.out.println("Existing user - Name: " + existingUser.getName());
-                    System.out.println("Existing user - Password: " + existingUser.getPassword());
+                    if (DemoAccounts.isDemo(existingUser.getEmail())
+                            && ((userDetails.getEmail() != null && !userDetails.getEmail().equals(existingUser.getEmail()))
+                            || (userDetails.getRole() != null && !userDetails.getRole().equals(existingUser.getRole()))
+                            || (userDetails.getPassword() != null && !userDetails.getPassword().trim().isEmpty()))) {
+                        throw new RuntimeException("Demo accounts cannot change email, role or password");
+                    }
                     
                     // Only update name if provided
                     if (userDetails.getName() != null) {
                         existingUser.setName(userDetails.getName());
-                        System.out.println("Updating name to: " + userDetails.getName());
                     }
                     
                     // Only update phone number if provided
                     if (userDetails.getPhoneNumber() != null) {
                         existingUser.setPhoneNumber(userDetails.getPhoneNumber());
-                        System.out.println("Updating phone to: " + userDetails.getPhoneNumber());
                     }
                     
                     // Only update email if provided
                     if (userDetails.getEmail() != null) {
                         existingUser.setEmail(userDetails.getEmail());
-                        System.out.println("Updating email to: " + userDetails.getEmail());
                     }
                     
                     // Only update role if provided
                     if (userDetails.getRole() != null) {
                         existingUser.setRole(userDetails.getRole());
-                        System.out.println("Updating role to: " + userDetails.getRole());
                     }
                     
                     // Only update password if explicitly provided and not empty
                     if (userDetails.getPassword() != null && !userDetails.getPassword().trim().isEmpty()) {
                         existingUser.setPassword(passwordEncoder.encode(userDetails.getPassword()));
-                        System.out.println("Updating password");
                     } else {
-                        System.out.println("Not updating password - not provided or empty");
                     }
                     
                     User savedUser = userRepository.save(existingUser);
-                    System.out.println("Saved user - Name: " + savedUser.getName());
-                    System.out.println("Saved user - Password: " + savedUser.getPassword());
                     return savedUser;
                 });
     }
 
     @Transactional
     public boolean deleteUser(Long id) {
+        if (userRepository.findById(id).map(u -> DemoAccounts.isDemo(u.getEmail())).orElse(false)) {
+            throw new RuntimeException("Demo accounts cannot be deleted");
+        }
         if (!userRepository.existsById(id)) {
             return false;
         }
@@ -117,6 +113,9 @@ public class UserService {
     public User updatePassword(Long id, PasswordChangeRequest request) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("User not found"));
+        if (DemoAccounts.isDemo(user.getEmail())) {
+            throw new RuntimeException("Demo account passwords cannot be changed");
+        }
 
         // Get current authenticated user's role
         org.springframework.security.core.Authentication authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
@@ -155,7 +154,7 @@ public class UserService {
     @Transactional
     public void requestPasswordReset(String email) {
         User user = userRepository.findByEmail(email);
-        if (user == null) {
+        if (user == null || DemoAccounts.isDemo(email)) {
             // Don't reveal that the email doesn't exist
             return;
         }
@@ -183,6 +182,9 @@ public class UserService {
         }
 
         User user = resetToken.getUser();
+        if (DemoAccounts.isDemo(user.getEmail())) {
+            throw new RuntimeException("Demo account passwords cannot be changed");
+        }
         user.setPassword(passwordEncoder.encode(newPassword));
         userRepository.save(user);
 

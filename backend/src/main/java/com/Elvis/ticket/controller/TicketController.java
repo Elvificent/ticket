@@ -245,14 +245,19 @@ public class TicketController {
     @GetMapping("/{ticketId}/attachments/{attachmentId}")
     public ResponseEntity<Resource> downloadAttachment(@PathVariable Long ticketId, @PathVariable Long attachmentId) {
         try {
-            TicketAttachment attachment = ticketService.getAttachment(attachmentId);
-            Path filePath = Paths.get(attachment.getFilePath());
+            TicketAttachment attachment = ticketService.getAttachment(ticketId, attachmentId);
+            Path base = Paths.get("attachments").toAbsolutePath().normalize();
+            Path filePath = Paths.get(attachment.getFilePath()).toAbsolutePath().normalize();
+            if (!filePath.startsWith(base)) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+            }
+            String downloadName = TicketService.sanitizeFilename(attachment.getFilename());
             Resource resource = new UrlResource(filePath.toUri());
             if (!resource.exists()) {
                 return ResponseEntity.notFound().build();
             }
             return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + attachment.getFilename() + "\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + downloadName + "\"")
                 .header(HttpHeaders.CONTENT_TYPE, attachment.getContentType() != null ? attachment.getContentType() : "application/octet-stream")
                 .body(resource);
         } catch (Exception e) {

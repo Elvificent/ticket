@@ -141,8 +141,16 @@ const App = () => {
           </ManagerRoute>
         } />
 
-        <Route path="/manager/tickets/:id" element={<ManagerTicketDetails />} />
-        <Route path="/manager/tickets/:id/assign" element={<AssignEngineer />} />
+        <Route path="/manager/tickets/:id" element={
+          <ManagerRoute>
+            <ManagerTicketDetails />
+          </ManagerRoute>
+        } />
+        <Route path="/manager/tickets/:id/assign" element={
+          <ManagerRoute>
+            <AssignEngineer />
+          </ManagerRoute>
+        } />
             
         <Route path="/resources" element={
           <>

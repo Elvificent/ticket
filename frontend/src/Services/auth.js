@@ -11,9 +11,15 @@ const authFunctions = {
       if (response.token) {
         localStorage.setItem('token', response.token);
 
-        if (response.user) {
-          localStorage.setItem('user', JSON.stringify(response.user));
-        }
+        // Backend JwtResponse is {token,type,id,email,roles:[ROLE_X]} with no
+        // nested user object; build the stored user from it so role guards work.
+        const user = response.user || {
+          id: response.id,
+          email: response.email,
+          role: response.roles?.[0]?.replace('ROLE_', ''),
+          roles: response.roles,
+        };
+        localStorage.setItem('user', JSON.stringify(user));
         
         return {
           success: true,
@@ -21,13 +27,12 @@ const authFunctions = {
         };
       }
       
-      console.error('No token in response:', response);
       return {
         success: false,
         message: 'Authentication failed: No token received'
       };
     } catch (error) {
-      console.error('Login error:', error);
+      console.error('Login error:');
       return {
         success: false,
         message: error.response?.data?.message || 'Invalid email or password.'
@@ -68,7 +73,7 @@ const authFunctions = {
         try {
           await authFunctions.login(userData.email, userData.password);
         } catch (loginError) {
-          console.warn('Auto-login after registration failed:', loginError);
+          console.warn('Auto-login after registration failed:');
         }
       }
 
@@ -77,7 +82,7 @@ const authFunctions = {
         ...response
       };
     } catch (error) {
-      console.error('Registration error:', error);
+      console.error('Registration error:');
       return {
         success: false,
         message: error.response?.data?.message || 'Registration failed. Please try again.'
@@ -100,7 +105,7 @@ const authFunctions = {
       }
       return null;
     } catch (error) {
-      console.error('Error parsing user data from localStorage:', error);
+      console.error('Error parsing user data from localStorage:');
       return null;
     }
   },
@@ -120,7 +125,7 @@ const authFunctions = {
       
       return userProfile;
     } catch (error) {
-      console.error('Error fetching user profile:', error);
+      console.error('Error fetching user profile:');
       throw error;
     }
   },
@@ -140,7 +145,7 @@ const authFunctions = {
       
       return updatedProfile;
     } catch (error) {
-      console.error('Error updating user profile:', error);
+      console.error('Error updating user profile:');
       throw error;
     }
   },
@@ -163,7 +168,7 @@ const authFunctions = {
         user: response
       };
     } catch (error) {
-      console.error('Password change error:', error);
+      console.error('Password change error:');
       return {
         success: false,
         message: error.message || 'Current password is incorrect.'
@@ -171,9 +176,23 @@ const authFunctions = {
     }
   },
 
-  // Check if user is logged in
+  // Check if user is logged in (token present and JWT not expired)
   isLoggedIn: () => {
-    return !!localStorage.getItem('token');
+    const token = localStorage.getItem('token');
+    if (!token) return false;
+    try {
+      const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+      if (typeof payload.exp === 'number' && payload.exp * 1000 <= Date.now()) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        return false;
+      }
+      return true;
+    } catch {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      return false;
+    }
   },
 
   // Get authentication token
@@ -218,7 +237,7 @@ export const userManagement = {
     try {
       return await userService.getAllUsers();
     } catch (error) {
-      console.error('Error fetching all users:', error);
+      console.error('Error fetching all users:');
       throw error;
     }
   },
@@ -228,7 +247,7 @@ export const userManagement = {
     try {
       return await userService.getUserById(id);
     } catch (error) {
-      console.error(`Error fetching user with ID ${id}:`, error);
+      console.error(`Error fetching user with ID ${id}:`);
       throw error;
     }
   },
@@ -238,7 +257,7 @@ export const userManagement = {
     try {
       return await userService.createUser(userData);
     } catch (error) {
-      console.error('Error creating user:', error);
+      console.error('Error creating user:');
       throw error;
     }
   },
@@ -248,7 +267,7 @@ export const userManagement = {
     try {
       return await userService.updateUser(id, userData);
     } catch (error) {
-      console.error(`Error updating user with ID ${id}:`, error);
+      console.error(`Error updating user with ID ${id}:`);
       throw error;
     }
   },
@@ -258,7 +277,7 @@ export const userManagement = {
     try {
       return await userService.updatePassword(id, passwordData);
     } catch (error) {
-      console.error(`Error updating password with ID ${id}:`, error);
+      console.error(`Error updating password with ID ${id}:`);
       throw error;
     }
   },
@@ -268,7 +287,7 @@ export const userManagement = {
     try {
       return await userService.deleteUser(id);
     } catch (error) {
-      console.error(`Error deleting user with ID ${id}:`, error);
+      console.error(`Error deleting user with ID ${id}:`);
       throw error;
     }
   },
