@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import DOMPurify from 'dompurify';
 import './Engineer.css';
 
 const KnowledgeBase = () => {
@@ -270,7 +271,7 @@ Support Engineer
           <div 
             className="article-content animate-slide-in"
             style={{ animationDelay: '0.2s' }}
-            dangerouslySetInnerHTML={{ __html: selectedArticle.content }}
+            dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(selectedArticle.content ?? '') }}
           />
         </div>
       ) : (

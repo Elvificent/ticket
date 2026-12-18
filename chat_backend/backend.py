@@ -4,12 +4,24 @@ import time
 import requests
 from flask import Flask, request, jsonify, Blueprint
 from flask_cors import CORS
-from langchain_community.document_loaders import PyPDFLoader
-from langchain_community.vectorstores import Chroma
-from langchain.text_splitter import RecursiveCharacterTextSplitter
-from langchain.chains import RetrievalQA
-from langchain_community.embeddings import HuggingFaceEmbeddings
-from langchain_core.language_models.llms import LLM
+from werkzeug.utils import secure_filename
+# Guarded imports: new split packages (langchain 1.x venv) with fallback to
+# the old langchain-community locations, so this file runs on BOTH the
+# current server venv and a rebuilt one. Deploy code first, venv second.
+try:
+    from langchain_chroma import Chroma
+except ImportError:  # old venv
+    from langchain_community.vectorstores import Chroma
+try:
+    from langchain_text_splitters import RecursiveCharacterTextSplitter
+except ImportError:  # old venv
+    from langchain.text_splitter import RecursiveCharacterTextSplitter
+try:
+    from langchain_huggingface import HuggingFaceEmbeddings
+except ImportError:  # old venv
+    from langchain_community.embeddings import HuggingFaceEmbeddings
+from langchain_core.documents import Document
+from pypdf import PdfReader
 import mysql.connector
 import json
 from datetime import datetime, timedelta
@@ -26,7 +38,7 @@ import traceback
 import logging
 import sys
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import unquote, urlparse
 from typing import Optional, List
 
 # Configuration
@@ -36,12 +48,10 @@ warnings.filterwarnings('ignore')
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
 logger = logging.getLogger('chat_backend')
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
-# Google key from environment only (/etc/ticket.env); never hardcode.
-if os.environ.get("GOOGLE_API_KEY"):
-    os.environ["GOOGLE_API_KEY"] = os.environ["GOOGLE_API_KEY"]
 
 # Initialize Flask
 app = Flask(__name__)
+app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50 MB upload cap
 chatapi_bp = Blueprint('chatapi', __name__)
 CORS(app, resources={
     r"/*": {
@@ -53,7 +63,12 @@ CORS(app, resources={
 })
 
 # Constants
-JWT_SECRET_KEY = "your-secret-key-here-must-be-at-least-64-bytes-long-12345678901234567890"
+# JWT secret from environment only (/etc/ticket.env: JWT_SECRET, the same
+# value Spring uses for app.jwt.secret). Never hardcode. If it is missing or
+# too short, auth fails closed (503) instead of accepting forged tokens.
+JWT_SECRET_KEY = os.environ.get("JWT_SECRET") or os.environ.get("JWT_SECRET_KEY") or ""
+if len(JWT_SECRET_KEY) < 32:
+    logger.error("JWT_SECRET is missing or shorter than 32 chars; authenticated endpoints will return 503")
 JWT_EXPIRATION_MS = 604800000  # 7 days
 PDF_DIR = os.path.abspath("./pdf_files")
 CHROMA_DIR = os.path.abspath("./chroma_db")
@@ -110,17 +125,6 @@ def ask_deepseek(prompt):
         )
         return "Sorry, I'm having trouble connecting to the AI service."
 
-class OpenRouterDeepSeekLLM(LLM):
-    def __init__(self):
-        super().__init__()
-
-    @property
-    def _llm_type(self) -> str:
-        return "openrouter-deepseek"
-
-    def _call(self, prompt: str, stop: Optional[List[str]] = None) -> str:
-        return ask_deepseek(prompt)
-
 # --------------------------
 # Core Utility Functions
 # --------------------------
@@ -130,7 +134,8 @@ def setup_directories():
     os.makedirs(PDF_DIR, exist_ok=True)
     os.makedirs(CHROMA_DIR, exist_ok=True)
     if sys.platform != 'win32':
-        os.chmod(CHROMA_DIR, 0o777)
+        os.chmod(PDF_DIR, 0o700)
+        os.chmod(CHROMA_DIR, 0o700)
 
 @contextmanager
 def chroma_lock():
@@ -197,10 +202,16 @@ def cleanup_resources():
     if vectorstore is not None:
         try:
             print("🧹 Cleaning up Chroma resources...")
-            vectorstore.persist()
-            if hasattr(vectorstore, '_client'):
-                vectorstore._client.persist()
-                vectorstore._client.close()
+            _persist(vectorstore)
+            client = getattr(vectorstore, '_client', None)
+            if client is not None:
+                for _method in ('persist', 'close'):
+                    _fn = getattr(client, _method, None)
+                    if callable(_fn):
+                        try:
+                            _fn()
+                        except Exception:
+                            pass
         except Exception as e:
             print(f"⚠️ Cleanup error: {e}")
         vectorstore = None
@@ -209,6 +220,44 @@ def cleanup_resources():
 # --------------------------
 # Chroma DB Functions (Updated with Batch Processing)
 # --------------------------
+
+def _persist(store):
+    """Persist if the installed Chroma version needs it (newer auto-persists)."""
+    persist = getattr(store, "persist", None)
+    if callable(persist):
+        try:
+            persist()
+        except Exception:
+            pass
+
+def _doc_count(store):
+    """Document count across old/new Chroma APIs."""
+    try:
+        return store._collection.count()
+    except Exception:
+        pass
+    try:
+        return len(store.get().get("ids", []))
+    except Exception:
+        return 0
+
+def _collection_names(store):
+    try:
+        cols = store._client.list_collections()
+    except Exception:
+        return []
+    return [c if isinstance(c, str) else getattr(c, "name", str(c)) for c in cols]
+
+def load_pdf_documents(file_path):
+    """Load a PDF as langchain Documents via pypdf (no langchain-community)."""
+    docs = []
+    reader = PdfReader(file_path)
+    for i, page in enumerate(reader.pages):
+        text = page.extract_text() or ""
+        if text.strip():
+            docs.append(Document(page_content=text,
+                                 metadata={"source": file_path, "page": i}))
+    return docs
 
 def initialize_chroma():
     """Initialize or load Chroma DB with proper persistence"""
@@ -229,12 +278,12 @@ def initialize_chroma():
             )
             # Verify the collection exists
             if hasattr(vectorstore, '_client'):
-                collections = vectorstore._client.list_collections()
-                print(f"📚 Available collections: {[c.name for c in collections]}")
-                if COLLECTION_NAME not in [c.name for c in collections]:
+                collections = _collection_names(vectorstore)
+                print(f"📚 Available collections: {collections}")
+                if COLLECTION_NAME not in collections:
                     print(f"⚠️ Collection '{COLLECTION_NAME}' not found")
                     return build_chroma_db()
-            doc_count = vectorstore._collection.count()
+            doc_count = _doc_count(vectorstore)
             print(f"✅ Loaded existing Chroma DB (Documents: {doc_count})")
             return True
         # If no DB exists, create a new one
@@ -269,7 +318,7 @@ def build_chroma_db():
                     embedding_function=embedding,
                     collection_name=COLLECTION_NAME
                 )
-                vectorstore.persist()
+                _persist(vectorstore)
                 print("✅ Created empty Chroma DB as no PDF files were found.")
                 return True
 
@@ -278,8 +327,7 @@ def build_chroma_db():
             for file in pdf_files:
                 try:
                     print(f"📄 Processing {os.path.basename(file)}...")
-                    loader = PyPDFLoader(file)
-                    pages = loader.load()
+                    pages = load_pdf_documents(file)
                     splitter = RecursiveCharacterTextSplitter(
                         chunk_size=1000,
                         chunk_overlap=200,
@@ -300,7 +348,7 @@ def build_chroma_db():
                     embedding_function=embedding,
                     collection_name=COLLECTION_NAME
                 )
-                vectorstore.persist()
+                _persist(vectorstore)
                 print("✅ Created empty Chroma DB as no documents were processed from PDFs.")
                 return True
 
@@ -325,11 +373,11 @@ def build_chroma_db():
             
             # Explicit persist and verify
             print("💾 Persisting Chroma DB...")
-            vectorstore.persist()
+            _persist(vectorstore)
             time.sleep(2)  # Allow time for persistence to complete
             
             # Verify
-            doc_count = vectorstore._collection.count()
+            doc_count = _doc_count(vectorstore)
             print(f"🔍 Verification: {doc_count} documents in DB")
             
             if doc_count != len(all_docs):
@@ -348,31 +396,50 @@ def build_chroma_db():
 # Authentication (Original)
 # --------------------------
 
+def _decode_token():
+    """Return (claims, error_response). Exactly one of the two is None."""
+    if len(JWT_SECRET_KEY) < 32:
+        return None, (jsonify({'message': 'Authentication is not configured'}), 503)
+    auth_header = request.headers.get('Authorization', '')
+    parts = auth_header.split()
+    if len(parts) != 2 or parts[0].lower() != 'bearer':
+        return None, (jsonify({'message': 'Token is missing'}), 401)
+    try:
+        # Spring (JJWT) signs with the raw secret bytes; algorithm follows
+        # key length (HS512 for >=64-byte secrets). HMAC family only.
+        claims = decode(parts[1], JWT_SECRET_KEY.encode('utf-8'),
+                        algorithms=["HS512", "HS384", "HS256"])
+    except ExpiredSignatureError:
+        return None, (jsonify({'message': 'Token has expired'}), 401)
+    except InvalidTokenError:
+        return None, (jsonify({'message': 'Invalid token'}), 401)
+    if not claims.get('sub'):
+        return None, (jsonify({'message': 'Invalid token'}), 401)
+    return claims, None
+
 def token_required(f):
     @wraps(f)
     def decorated(*args, **kwargs):
-        token = None
-        if 'Authorization' in request.headers:
-            auth_header = request.headers['Authorization']
-            try:
-                token = auth_header.split(" ")[1]
-            except IndexError:
-                return jsonify({'message': 'Invalid token format'}), 401
+        claims, error = _decode_token()
+        if error:
+            return error
+        return f(claims['sub'], *args, **kwargs)
+    return decorated
 
-        if not token:
-            return jsonify({'message': 'Token is missing'}), 401
-
-        try:
-            data = decode(token, JWT_SECRET_KEY.encode('utf-8'), algorithms=["HS512"])
-            current_user_email = data['sub']
-        except ExpiredSignatureError:
-            return jsonify({'message': 'Token has expired'}), 401
-        except InvalidTokenError:
-            return jsonify({'message': 'Invalid token'}), 401
-        except Exception:
-            return jsonify({'message': 'Token verification failed'}), 401
-
-        return f(current_user_email, *args, **kwargs)
+def admin_required(f):
+    """Like token_required, plus the JWT must carry ROLE_ADMIN
+    (Spring puts authorities like ROLE_ADMIN in the 'authorities' claim)."""
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        claims, error = _decode_token()
+        if error:
+            return error
+        authorities = claims.get('authorities') or claims.get('roles') or []
+        if isinstance(authorities, str):
+            authorities = [authorities]
+        if not ({'ROLE_ADMIN', 'ADMIN'} & set(authorities)):
+            return jsonify({'message': 'Admin access required'}), 403
+        return f(claims['sub'], *args, **kwargs)
     return decorated
 
 # --------------------------
@@ -396,21 +463,15 @@ Question: {query}
 Helpful Answer:"""
 
 def initialize_qa_chain():
-    """Initialize QA chain with proper prompt and configuration"""
-    from langchain.prompts import PromptTemplate
-    
-    llm = OpenRouterDeepSeekLLM()
+    """Return a callable query -> {result, source_documents}.
 
+    Manual retrieval + prompt instead of langchain.chains.RetrievalQA
+    (removed in langchain 1.x), so this works on old and new venvs.
+    """
     retriever = vectorstore.as_retriever(
         search_type="mmr",
-        search_kwargs={
-            "k": 5,
-            "score_threshold": 0.5,
-            "fetch_k": 20
-        }
+        search_kwargs={"k": 5, "fetch_k": 20}
     )
-
-    # Define the prompt template
     template = """You are a TechCare support assistant. Answer questions directly and naturally.
 
 Rules:
@@ -426,21 +487,17 @@ Question: {question}
 
 Answer:"""
 
-    QA_PROMPT = PromptTemplate(
-        template=template,
-        input_variables=["context", "question"]
-    )
+    def run_qa(payload):
+        question = payload.get("query", "") if isinstance(payload, dict) else str(payload)
+        if hasattr(retriever, "invoke"):  # new langchain
+            docs = retriever.invoke(question)
+        else:  # old langchain
+            docs = retriever.get_relevant_documents(question)
+        context = "\n\n".join(d.page_content for d in docs)
+        prompt = template.format(context=context, question=question)
+        return {"result": ask_deepseek(prompt), "source_documents": docs}
 
-    return RetrievalQA.from_chain_type(
-        llm=llm,
-        chain_type="stuff",
-        retriever=retriever,
-        return_source_documents=True,
-        chain_type_kwargs={
-            "prompt": QA_PROMPT,
-            "document_variable_name": "context"
-        }
-    )
+    return run_qa
 
 # --------------------------
 # API Endpoints (All Original Endpoints)
@@ -450,7 +507,7 @@ Answer:"""
 @token_required
 def query(current_user_email):
     """Handle user queries with source documents"""
-    data = request.json
+    data = request.get_json(silent=True) or {}
     query_text = data.get('query')
 
     if not query_text:
@@ -557,22 +614,24 @@ def query(current_user_email):
             connection.close()
 
 @chatapi_bp.route('/debug_collection', methods=['GET'])
-def debug_collection():
+@admin_required
+def debug_collection(current_user_email):
     """Inspect the Chroma collection"""
     if not vectorstore:
         return jsonify({"error": "Vectorstore not initialized"}), 400
         
-    collection = vectorstore._collection
+    collection = getattr(vectorstore, '_collection', None)
     return jsonify({
-        "count": collection.count(),
-        "metadata": collection.metadata,
-        "sample_ids": collection.get(limit=2)['ids']
+        "count": _doc_count(vectorstore),
+        "metadata": getattr(collection, 'metadata', None),
+        "sample_ids": collection.get(limit=2)['ids'] if collection is not None else []
     })
 
 @chatapi_bp.route('/debug_query', methods=['POST'])
-def debug_query():
+@admin_required
+def debug_query(current_user_email):
     """Test raw retrieval"""
-    data = request.json
+    data = request.get_json(silent=True) or {}
     query = data.get('query')
     
     if not query or not vectorstore:
@@ -590,14 +649,15 @@ def debug_query():
         return jsonify({"error": str(e)}), 500
 
 @chatapi_bp.route('/verify_persistence', methods=['GET'])
-def verify_persistence():
+@admin_required
+def verify_persistence(current_user_email):
     """Verify that Chroma DB is properly persisted"""
     if not vectorstore:
         return jsonify({"error": "Vectorstore not initialized"}), 400
     
     try:
         # Count documents in memory
-        mem_count = vectorstore._collection.count()
+        mem_count = _doc_count(vectorstore)
         
         # Create a new instance to verify disk persistence
         temp_store = Chroma(
@@ -605,7 +665,7 @@ def verify_persistence():
             embedding_function=embedding,
             collection_name=COLLECTION_NAME
         )
-        disk_count = temp_store._collection.count()
+        disk_count = _doc_count(temp_store)
         
         return jsonify({
             "memory_count": mem_count,
@@ -620,7 +680,7 @@ def health_check():
     """System health check"""
     return jsonify({
         "chroma_initialized": vectorstore is not None,
-        "documents_loaded": vectorstore._collection.count() if vectorstore else 0,
+        "documents_loaded": _doc_count(vectorstore) if vectorstore else 0,
         "disk_usage": f"{sum(f.stat().st_size for f in Path(CHROMA_DIR).glob('**/*') if f.is_file()) / (1024*1024):.2f} MB",
         "system_status": "healthy"
     })
@@ -629,14 +689,45 @@ def health_check():
 # Database Connection (Original)
 # --------------------------
 
+def _db_config():
+    """DB settings from environment (/etc/ticket.env).
+
+    DB_URL (Spring/JDBC form jdbc:mysql://host:port/db?... or mysql://...)
+    provides defaults; DB_HOST/DB_PORT/DB_NAME/DB_USERNAME/DB_PASSWORD
+    override. No credentials in code; missing ones fail loudly.
+    """
+    cfg = {"host": "127.0.0.1", "port": 3306, "database": None,
+           "user": None, "password": None}
+    db_url = os.environ.get("DB_URL", "").strip()
+    if db_url:
+        parsed = urlparse(db_url[5:] if db_url.startswith("jdbc:") else db_url)
+        if parsed.hostname:
+            cfg["host"] = parsed.hostname
+        if parsed.port:
+            cfg["port"] = parsed.port
+        if parsed.path and parsed.path != "/":
+            cfg["database"] = unquote(parsed.path.lstrip("/"))
+        if parsed.username:
+            cfg["user"] = unquote(parsed.username)
+        if parsed.password:
+            cfg["password"] = unquote(parsed.password)
+    cfg["host"] = os.environ.get("DB_HOST") or cfg["host"]
+    if os.environ.get("DB_PORT"):
+        cfg["port"] = int(os.environ["DB_PORT"])
+    cfg["database"] = os.environ.get("DB_NAME") or cfg["database"]
+    cfg["user"] = (os.environ.get("DB_USERNAME")
+                   or os.environ.get("DB_USER") or cfg["user"])
+    cfg["password"] = os.environ.get("DB_PASSWORD") or cfg["password"]
+    missing = [k for k in ("database", "user", "password") if not cfg[k]]
+    if missing:
+        raise RuntimeError(
+            "Database not configured: missing " + ", ".join(missing) +
+            " (set DB_URL/DB_NAME/DB_USERNAME/DB_PASSWORD in /etc/ticket.env)")
+    return cfg
+
 def get_db_connection():
     """Create a new database connection"""
-    return mysql.connector.connect(
-        host="localhost",
-        user="root",
-        password="1234",
-        database="ticket_system"
-    )
+    return mysql.connector.connect(connection_timeout=10, **_db_config())
 
 # --------------------------
 # Application Initialization
@@ -668,32 +759,54 @@ def list_rag_files(current_user_email):
     files = [f for f in os.listdir(PDF_DIR) if f.lower().endswith('.pdf')]
     return jsonify(files)
 
+ALLOWED_UPLOAD_EXTENSIONS = {'.pdf'}
+
+def _safe_pdf_path(filename):
+    """Sanitized path inside PDF_DIR, or None if the name is not a plain
+    PDF filename. Blocks traversal (../), absolute paths and odd names."""
+    safe_name = secure_filename(unquote(filename or ''))
+    if not safe_name or os.path.splitext(safe_name)[1].lower() not in ALLOWED_UPLOAD_EXTENSIONS:
+        return None, None
+    base = Path(PDF_DIR).resolve()
+    target = (base / safe_name).resolve()
+    if target.parent != base:  # containment: must sit directly in PDF_DIR
+        return None, None
+    return safe_name, target
+
 @chatapi_bp.route('/rag/files', methods=['POST'])
-@token_required
+@admin_required
 def upload_rag_file(current_user_email):
     if 'file' not in request.files:
         return jsonify({'error': 'No file part'}), 400
     file = request.files['file']
-    if file.filename == '':
+    if not file.filename:
         return jsonify({'error': 'No selected file'}), 400
-    if not file.filename.lower().endswith('.pdf'):
-        return jsonify({'error': 'Only PDF allowed'}), 400
-    saved_path = os.path.join(PDF_DIR, file.filename)
-    file.save(saved_path)
-    return jsonify({'message': 'File uploaded'}), 201
+    safe_name, saved_path = _safe_pdf_path(file.filename)
+    if saved_path is None:
+        return jsonify({'error': 'Only PDF files with a plain filename are allowed'}), 400
+    header = file.stream.read(5)
+    file.stream.seek(0)
+    if header != b'%PDF-':
+        return jsonify({'error': 'File is not a valid PDF'}), 400
+    os.makedirs(PDF_DIR, exist_ok=True)
+    file.save(str(saved_path))
+    if sys.platform != 'win32':
+        os.chmod(saved_path, 0o600)
+    return jsonify({'message': 'File uploaded', 'filename': safe_name}), 201
 
 @chatapi_bp.route('/rag/files/<path:filename>', methods=['DELETE'])
-@token_required
+@admin_required
 def delete_rag_file(current_user_email, filename):
-    safe_name = os.path.basename(unquote(filename))
-    target_path = os.path.join(PDF_DIR, safe_name)
-    if os.path.exists(target_path):
-        os.remove(target_path)
+    safe_name, target_path = _safe_pdf_path(filename)
+    if target_path is None:
+        return jsonify({'error': 'Invalid filename'}), 400
+    if target_path.is_file():
+        target_path.unlink()
         return jsonify({'message': 'Deleted'}), 200
     return jsonify({'error': 'File not found'}), 404
 
 @chatapi_bp.route('/rag/restart', methods=['POST'])
-@token_required
+@admin_required
 def restart_rag(current_user_email):
     success = build_chroma_db()
     if success:

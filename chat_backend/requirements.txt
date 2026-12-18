@@ -1,18 +1,18 @@
-Flask==2.3.3
-Werkzeug==2.3.7
-Flask-Cors==4.0.0
-numpy==1.24.3
-langchain==0.1.0
-langchain-google-genai==0.0.5
-langchain-community==0.0.13
-pypika>=0.48.9
-chromadb==0.4.22
-PyPDF2==3.0.1
-requests==2.31.0
-mysql-connector-python==8.0.33
-PyJWT==2.8.0
-psutil==6.0.0
-pypdf==5.5.0
-cryptography==44.0.3
-gradio==4.27.0
-sentence-transformers==2.6.1
+# Chat backend dependencies (security-upgraded 2026-12-18).
+# Requires Python >= 3.11 (langchain 1.x). backend.py still runs on the
+# old venv via guarded imports, so deploy code first, rebuild venv second.
+Flask==3.1.3
+Werkzeug==3.1.9
+Flask-Cors==6.0.5
+langchain-core==1.9.5
+langchain-text-splitters==1.2.0
+langchain-chroma==1.2.0
+langchain-huggingface==1.3.0
+chromadb==1.5.9
+sentence-transformers==6.3.0
+pypdf==7.4.1
+requests==2.34.2
+mysql-connector-python==26.10.0
+PyJWT==2.15.1
+psutil==7.2.2
+cryptography==51.0.1
