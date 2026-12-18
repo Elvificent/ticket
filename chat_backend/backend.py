@@ -26,7 +26,6 @@ import traceback
 import sys
 from pathlib import Path
 from urllib.parse import unquote
-import openai
 from typing import Optional, List
 
 # Configuration
@@ -60,20 +59,29 @@ vectorstore = None
 qa_chain = None
 embedding = HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
 
-# Set OpenRouter API base for DeepSeek
-openai.api_key = "sk-e6b172c68d2b4115aeeae1f886112461"  # Or set your key directly
-openai.api_base = "https://api.deepseek.com/v1"
-
-# Function to call DeepSeek via OpenRouter
+# DeepSeek via its OpenAI-compatible HTTP API.
+# Key comes from the environment (/etc/ticket.env on the server), never code.
+DEEPSEEK_API_KEY = os.environ.get("DEEPSEEK_API_KEY", "")
+DEEPSEEK_API_BASE = os.environ.get("DEEPSEEK_API_BASE", "https://api.deepseek.com")
+DEEPSEEK_MODEL = os.environ.get("DEEPSEEK_MODEL", "deepseek-chat")
 
 def ask_deepseek(prompt):
+    if not DEEPSEEK_API_KEY:
+        print("API Error: DEEPSEEK_API_KEY not set")
+        return "Sorry, I'm having trouble connecting to the AI service."
     try:
-        response = openai.ChatCompletion.create(
-            model="deepseek-chat",
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.7,
+        response = requests.post(
+            f"{DEEPSEEK_API_BASE}/chat/completions",
+            headers={"Authorization": f"Bearer {DEEPSEEK_API_KEY}"},
+            json={
+                "model": DEEPSEEK_MODEL,
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": 0.7,
+            },
+            timeout=60,
         )
-        return response.choices[0].message["content"]
+        response.raise_for_status()
+        return response.json()["choices"][0]["message"]["content"]
     except Exception as e:
         print(f"API Error: {e}")
         return "Sorry, I'm having trouble connecting to the AI service."
