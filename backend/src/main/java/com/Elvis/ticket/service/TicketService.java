@@ -287,7 +287,28 @@ public class TicketService {
     }
 
     @Transactional
+    @Transactional
     public void deleteTicket(Long id) {
+        // Remove attachments first: their FK to ticket otherwise blocks deletion.
+        for (TicketAttachment attachment : ticketAttachmentRepository.findByTicketId(id)) {
+            try {
+                if (attachment.getFilePath() != null) {
+                    Files.deleteIfExists(Paths.get(attachment.getFilePath()));
+                }
+            } catch (Exception ignored) {
+                // Best effort file cleanup; row deletion below is what matters.
+            }
+            ticketAttachmentRepository.delete(attachment);
+        }
+        ticketRepository.findById(id).ifPresent(ticket -> {
+            Engineer engineer = ticket.getEngineer();
+            if (engineer != null && engineer.getCurrentTickets() > 0
+                    && ticket.getStatus() != TicketStatus.RESOLVED
+                    && ticket.getStatus() != TicketStatus.CLOSED) {
+                engineer.setCurrentTickets(engineer.getCurrentTickets() - 1);
+                engineerRepository.save(engineer);
+            }
+        });
         ticketRepository.deleteById(id);
     }
 

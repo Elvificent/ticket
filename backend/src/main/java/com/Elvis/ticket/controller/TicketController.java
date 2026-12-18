@@ -192,7 +192,10 @@ public class TicketController {
                     .map(TicketResponse::fromTicket)
                     .collect(Collectors.toList());
         }
-        throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+        // Admin/manager have no "own" tickets; return all so the UI works for them too.
+        return ticketService.getAllTickets().stream()
+                .map(TicketResponse::fromTicket)
+                .collect(Collectors.toList());
     }
 
     @PostMapping("/{id}/message")
