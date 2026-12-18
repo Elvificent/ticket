@@ -287,7 +287,6 @@ public class TicketService {
     }
 
     @Transactional
-    @Transactional
     public void deleteTicket(Long id) {
         // Remove attachments first: their FK to ticket otherwise blocks deletion.
         for (TicketAttachment attachment : ticketAttachmentRepository.findByTicketId(id)) {
