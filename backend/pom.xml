@@ -30,6 +30,13 @@
 		<java.version>17</java.version>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+		<!-- Security overrides (2026-12-21 weekly scan): Spring Boot 3.5.x is
+		     past OSS EOL (2026-06-30) at 3.5.16, so pin patched managed
+		     transitive versions directly. Remove once on a supported
+		     Spring Boot line. -->
+		<tomcat.version>10.1.63</tomcat.version>
+		<jackson-bom.version>2.21.10</jackson-bom.version>
+		<postgresql.version>42.7.15</postgresql.version>
 	</properties>
 	<dependencies>
 
