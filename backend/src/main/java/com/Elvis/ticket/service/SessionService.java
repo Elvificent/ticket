@@ -9,9 +9,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -27,12 +27,12 @@ public class SessionService {
 
     private final SessionRepository sessionRepository;
     private final UserRepository userRepository;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
     public SessionService(SessionRepository sessionRepository, UserRepository userRepository) {
         this.sessionRepository = sessionRepository;
         this.userRepository = userRepository;
-        this.objectMapper = new ObjectMapper();
+        this.objectMapper = JsonMapper.builder().build();
     }
 
     @Transactional
@@ -64,7 +64,7 @@ public class SessionService {
             
             session.setHistory(objectMapper.writeValueAsString(initialHistory));
             logger.info("Initialized session history: {}", session.getHistory());
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             logger.error("Failed to initialize session history", e);
             throw new RuntimeException("Failed to initialize session history", e);
         }
@@ -186,7 +186,7 @@ public class SessionService {
             
             logger.info("Added message to session {} history: {}", sessionId, content);
             return sessionRepository.save(session);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             logger.error("Failed to update session history", e);
             throw new RuntimeException("Failed to update session history", e);
         }

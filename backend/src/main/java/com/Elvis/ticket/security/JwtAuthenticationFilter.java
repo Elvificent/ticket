@@ -41,11 +41,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (jwt != null && tokenProvider.validateToken(jwt)) {
                 String username = tokenProvider.getUsernameFromToken(jwt);
                 
-                Claims claims = Jwts.parserBuilder()
-                    .setSigningKey(tokenProvider.getKey())
+                Claims claims = Jwts.parser()
+                    .verifyWith(tokenProvider.getKey())
                     .build()
-                    .parseClaimsJws(jwt)
-                    .getBody();
+                    .parseSignedClaims(jwt)
+                    .getPayload();
 
                 @SuppressWarnings("unchecked")
                 List<String> authorities = claims.get("authorities", List.class);
