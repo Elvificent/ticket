@@ -1,8 +1,8 @@
 package com.Elvis.ticket.dto;
 
 import lombok.Data;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.core.type.TypeReference;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -25,7 +25,7 @@ public class SessionHistoryResponse {
             
             if (session.getHistory() != null && !session.getHistory().isEmpty()) {
                 try {
-                    ObjectMapper mapper = new ObjectMapper();
+                    JsonMapper mapper = JsonMapper.builder().build();
                     List<Message> messages = mapper.readValue(session.getHistory(), new TypeReference<List<Message>>() {});
                     response.setMessages(messages);
                 } catch (Exception e) {

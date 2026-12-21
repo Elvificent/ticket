@@ -21,8 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.Authentication;
 import com.Elvis.ticket.service.UserService;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.core.type.TypeReference;
 import java.util.*;
 
 import java.time.LocalDateTime;
@@ -148,7 +148,7 @@ public class TicketService {
             String engineerName = engineer.getUser().getName();
             String customerName = customer.getUser().getName();
             String text = String.format("Hi %s, I am %s. I will be helping you to solve your problem, please let me have a look at the problem first.", customerName, engineerName);
-            ObjectMapper mapper = new ObjectMapper();
+            JsonMapper mapper = JsonMapper.builder().build();
             List<Map<String, Object>> ticketHistory = new ArrayList<>();
             try {
                 if (savedTicket.getHistory() != null && !savedTicket.getHistory().isEmpty()) {
@@ -384,11 +384,11 @@ public class TicketService {
     public Ticket appendCustomerMessageToHistory(Long ticketId, User user, String content) {
         Ticket ticket = ticketRepository.findById(ticketId)
                 .orElseThrow(() -> new RuntimeException("Ticket not found"));
-        com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        tools.jackson.databind.json.JsonMapper mapper = tools.jackson.databind.json.JsonMapper.builder().build();
         java.util.List<java.util.Map<String, Object>> history;
         try {
             if (ticket.getHistory() != null && !ticket.getHistory().isEmpty()) {
-                history = mapper.readValue(ticket.getHistory(), new com.fasterxml.jackson.core.type.TypeReference<java.util.List<java.util.Map<String, Object>>>() {});
+                history = mapper.readValue(ticket.getHistory(), new tools.jackson.core.type.TypeReference<java.util.List<java.util.Map<String, Object>>>() {});
             } else {
                 history = new java.util.ArrayList<>();
             }
@@ -413,11 +413,11 @@ public class TicketService {
     public Ticket appendMessageToHistory(Long ticketId, User user, String content, String role) {
         Ticket ticket = ticketRepository.findById(ticketId)
                 .orElseThrow(() -> new RuntimeException("Ticket not found"));
-        com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        tools.jackson.databind.json.JsonMapper mapper = tools.jackson.databind.json.JsonMapper.builder().build();
         java.util.List<java.util.Map<String, Object>> history;
         try {
             if (ticket.getHistory() != null && !ticket.getHistory().isEmpty()) {
-                history = mapper.readValue(ticket.getHistory(), new com.fasterxml.jackson.core.type.TypeReference<java.util.List<java.util.Map<String, Object>>>() {});
+                history = mapper.readValue(ticket.getHistory(), new tools.jackson.core.type.TypeReference<java.util.List<java.util.Map<String, Object>>>() {});
             } else {
                 history = new java.util.ArrayList<>();
             }
